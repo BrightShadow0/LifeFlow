@@ -108,9 +108,18 @@ button,.why-tab,.showcase-tab{ -webkit-tap-highlight-color:transparent }
 .principle-grid h3{
   font-family:'Big Shoulders','Big Shoulders Display',Anton,'Manrope','Arial Narrow',system-ui,sans-serif;
   font-weight:700;
-  letter-spacing:-.012em;
+  letter-spacing:.015em;
   line-height:.94;
   font-synthesis-weight:none;
 }
-.hero h1{line-height:.9;letter-spacing:-.018em}
-.hero h1 em,.statement h2 em,.section-heading h2 em,.principle-grid h3 em,.space-copy h2 em{letter-spacing:-.02em}
+.hero h1{line-height:.9;letter-spacing:.01em}
+/* Condensed faces read tight at display sizes, so the tracking opens up rather
+   than closes. The serif italic accents keep their own tighter setting. */
+@media(max-width:850px){
+  .hero h1{letter-spacing:.008em}
+  .why-heading h2,.statement h2,.section-heading h2,.space-copy h2,.principle-grid h3{letter-spacing:.012em}
+}
+@media(max-width:600px){
+  .hero h1{letter-spacing:.006em}
+  .why-heading h2,.statement h2,.section-heading h2,.space-copy h2,.principle-grid h3{letter-spacing:.01em}
+}
