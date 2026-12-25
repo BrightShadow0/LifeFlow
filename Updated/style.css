@@ -5496,3 +5496,22 @@ body::-webkit-scrollbar-corner{
 #app .magnetic-slider.is-dragging .magnetic-thumb{box-shadow:0 0 0 6px color-mix(in srgb,var(--accent) 15%,transparent),0 2px 12px color-mix(in srgb,var(--accent) 40%,transparent)}
 #app .magnetic-slider .range-labels{display:flex;justify-content:space-between;margin:7px 9px 0;color:var(--muted);font-size:10px}
 @media(prefers-reduced-motion:reduce){#app .magnetic-thumb,#app .magnetic-fill,#app .magnetic-stop{transition:none}}
+
+/* One in-app confirm dialog, with a fast exit. */
+.lf-confirm-overlay{position:fixed;inset:0;z-index:1400;display:grid;place-items:center;padding:18px;background:rgba(4,7,10,.66);backdrop-filter:blur(6px);animation:lfOverlayIn .16s ease both}
+.lf-confirm{width:min(430px,100%);padding:22px;border:1px solid var(--border);border-radius:18px;background:var(--card);color:var(--text);box-shadow:0 26px 70px #0007;animation:lfDialogIn .2s cubic-bezier(.2,.8,.2,1) both}
+.lf-confirm h2{margin:7px 0 8px;font-size:19px}
+.lf-confirm p{margin:0 0 18px;color:var(--muted);font-size:13px;line-height:1.6}
+.lf-confirm-actions{display:flex;justify-content:flex-end;gap:9px;flex-wrap:wrap}
+.lf-confirm-actions button{min-height:38px}
+@keyframes lfOverlayIn{from{opacity:0}to{opacity:1}}
+@keyframes lfDialogIn{from{opacity:0;transform:translateY(10px) scale(.975)}to{opacity:1;transform:none}}
+
+/* Fast exit for the app's own dialogs and the confirm sheet. */
+.lf-confirm-overlay.is-closing,.time-edit.is-closing,.calendar-event-overlay.is-closing{animation:lfOverlayOut .16s ease both}
+.lf-confirm.is-closing,.time-edit-card.is-closing,.calendar-event-dialog.is-closing{animation:lfDialogOut .16s cubic-bezier(.4,0,.6,1) both}
+@keyframes lfOverlayOut{from{opacity:1}to{opacity:0}}
+@keyframes lfDialogOut{from{opacity:1;transform:none}to{opacity:0;transform:translateY(7px) scale(.985)}}
+@media(prefers-reduced-motion:reduce){
+  .lf-confirm-overlay,.lf-confirm,.lf-confirm-overlay.is-closing,.time-edit.is-closing,.calendar-event-overlay.is-closing,.lf-confirm.is-closing,.time-edit-card.is-closing,.calendar-event-dialog.is-closing{animation:none!important}
+}

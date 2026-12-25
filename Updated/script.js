@@ -326,7 +326,7 @@ function initTaskEventDelegation(){
     else if(action==='note-context-delete'){const id=control.dataset.noteId;closeNoteContextMenu();deleteKnowledgeNote('regular',id);}
     else if(action==='note-context-close') closeNoteContextMenu();
     else if(action==='folder-context-rename'){const name=control.dataset.folderName;closeNoteContextMenu();const next=window.prompt('Rename folder',name);if(next&&lifeFlowNoteController?.renameFolder(name,next)){showToast('Folder renamed');renderApp();}else if(next)showToast('Folder name is invalid or already exists');}
-    else if(action==='folder-context-delete'){const name=control.dataset.folderName;closeNoteContextMenu();if(window.confirm('Delete “'+name+'”? Notes in this folder will be moved to Unfiled.')){lifeFlowNoteController?.deleteFolder(name);renderApp();}}
+    else if(action==='folder-context-delete'){const name=control.dataset.folderName;closeNoteContextMenu();deleteKnowledgeFolder(name);}
     else if(action==='branches-zoom') branchesZoom(Number(control.dataset.zoomFactor));
     else if(action==='branches-reset') branchesResetView();
     else if(action==='branches-focus-toggle') toggleBranchesFocusMode();
@@ -1225,7 +1225,8 @@ async function restoreRecoverySnapshot(snapshotId){
       throw new Error('This recovery point is invalid or uses an unsupported format.');
     }
     const date=new Date(record.createdAt).toLocaleString();
-    if(!confirm('Restore the workspace from '+date+'? Your current workspace will be replaced, but LifeFlow will first save a recovery point of the current data.'))return;
+    const restoreApproved=await lfConfirm({title:'Restore workspace',message:'Restore the workspace from '+date+'? Your current workspace will be replaced, but LifeFlow will first save a recovery point of the current data.',confirmLabel:'Restore'});
+    if(!restoreApproved)return;
     const previous=lifeFlowTaskStateManager.getState();
     const checkpoint=await recovery.capture({user,state:previous,source:'pre-restore',force:true});
     if(!checkpoint?.saved)throw new Error('A safety checkpoint could not be saved. The current workspace has not been replaced.');
@@ -1705,14 +1706,24 @@ function openCalendarEventEditor(id){
  const start=event?.startAt?localDateTime(event.startAt):localDateTime(new Date(Date.now()+3600000)),end=event?.endAt?localDateTime(event.endAt):localDateTime(new Date(Date.now()+7200000)),host=document.getElementById('calendarEventHost');if(!host)return;
  host.innerHTML=`<div class="calendar-event-overlay" data-lf-overlay="close-calendar-event"><section class="calendar-event-dialog" role="dialog" aria-modal="true" aria-labelledby="calendarEventTitle"><header><div><span class="custom-kicker">CALENDAR EVENT</span><h2 id="calendarEventTitle">${event?'Edit event':'Create event'}</h2></div><button type="button" class="hbtn" data-lf-action="close-calendar-event">×</button></header><label for="calendarEventName">Event name</label><input id="calendarEventName" maxlength="160" value="${esc(event?.title||'')}" placeholder="e.g. Client meeting"><div class="calendar-event-grid"><div><label for="calendarEventStart">Starts</label><input id="calendarEventStart" type="datetime-local" value="${start}"></div><div><label for="calendarEventEnd">Ends</label><input id="calendarEventEnd" type="datetime-local" value="${end}"></div></div><label for="calendarEventLocation">Location / address</label><input id="calendarEventLocation" maxlength="500" value="${esc(event?.location||'')}" placeholder="Venue, street, area, city"><small class="muted">Maps will open directions/search for this location.</small><label for="calendarEventDescription">Notes</label><textarea id="calendarEventDescription" rows="2" maxlength="2000" placeholder="Optional details">${esc(event?.description||'')}</textarea><div class="calendar-event-grid"><div><label for="calendarTravelMinutes">Estimated travel time</label><div class="calendar-number-field"><input id="calendarTravelMinutes" type="number" min="0" max="600" step="5" value="${Number(event?.travelMinutes)||0}"><span>minutes</span></div></div><div><label for="calendarLeaveAlert">Alert before departure</label><select id="calendarLeaveAlert"><option value="0" ${Number(event?.leaveAlertMinutes)===0?'selected':''}>At departure</option><option value="5" ${Number(event?.leaveAlertMinutes)===5?'selected':''}>5 minutes</option><option value="10" ${Number(event?.leaveAlertMinutes??10)===10?'selected':''}>10 minutes</option><option value="15" ${Number(event?.leaveAlertMinutes)===15?'selected':''}>15 minutes</option><option value="30" ${Number(event?.leaveAlertMinutes)===30?'selected':''}>30 minutes</option><option value="60" ${Number(event?.leaveAlertMinutes)===60?'selected':''}>60 minutes</option></select></div></div><div class="calendar-reminder-hint">LifeFlow alerts you before your planned departure. Travel time is your own estimate, not live traffic.</div><div class="calendar-event-error" id="calendarEventError" role="alert"></div><footer><div>${event?'<button type="button" class="danger" data-lf-action="delete-calendar-event">Delete event</button>':''}<button type="button" class="secondary" data-lf-action="enable-calendar-notifications">Enable notifications</button></div><div><button type="button" class="secondary" data-lf-action="close-calendar-event">Cancel</button><button type="button" class="primary" data-lf-action="save-calendar-event">Save event</button></div></footer></section></div>`;
 }
-function closeCalendarEventEditor(){calendarEventEditingId=null;const host=document.getElementById('calendarEventHost');if(host)host.innerHTML='';}
+function closeCalendarEventEditor(){
+  calendarEventEditingId=null;
+  const host=document.getElementById('calendarEventHost');
+  if(host) animateHostClose(host,host.querySelector('.calendar-event-dialog'));
+}
 async function saveCalendarEvent(){
  const title=document.getElementById('calendarEventName')?.value.trim()||'',startValue=document.getElementById('calendarEventStart')?.value||'',endValue=document.getElementById('calendarEventEnd')?.value||'',start=new Date(startValue),end=new Date(endValue),error=document.getElementById('calendarEventError'),fail=m=>{if(error)error.textContent=m;};
  if(!title)return fail('Enter an event name.');if(!startValue||!endValue||Number.isNaN(start.getTime())||Number.isNaN(end.getTime())||end<=start)return fail('Choose a valid start and end time.');const travel=Number(document.getElementById('calendarTravelMinutes')?.value||0);if(!Number.isFinite(travel)||travel<0||travel>600)return fail('Travel time must be between 0 and 600 minutes.');
  const events=Array.isArray(state.events)?state.events.slice():[],old=events.find(x=>String(x.id)===String(calendarEventEditingId)),event={...(old||{}),id:old?.id||uid(),title,startAt:start.toISOString(),endAt:end.toISOString(),location:document.getElementById('calendarEventLocation')?.value.trim()||'',description:document.getElementById('calendarEventDescription')?.value.trim()||'',travelMinutes:travel,leaveAlertMinutes:Number(document.getElementById('calendarLeaveAlert')?.value||0),reminderSentAt:null,updatedAt:new Date().toISOString()};
  updateWorkspaceState({events:old?events.map(x=>String(x.id)===String(event.id)?event:x):[...events,event]});closeCalendarEventEditor();renderApp();showToast(old?'Event updated.':'Event added to calendar.');
 }
-async function deleteCalendarEvent(){const old=(state.events||[]).find(x=>String(x.id)===String(calendarEventEditingId));if(!calendarEventEditingId||!confirm('Delete this calendar event?'))return;updateWorkspaceState({events:(state.events||[]).filter(x=>String(x.id)!==String(calendarEventEditingId))});closeCalendarEventEditor();renderApp();showToast('Event deleted.');}
+async function deleteCalendarEvent(){
+  if(!calendarEventEditingId)return;
+  const approved=await lfConfirm({title:'Delete event',message:'Delete this calendar event?',confirmLabel:'Delete event'});
+  if(!approved)return;
+  updateWorkspaceState({events:(state.events||[]).filter(x=>String(x.id)!==String(calendarEventEditingId))});
+  closeCalendarEventEditor();renderApp();showToast('Event deleted.');
+}
 async function enableCalendarNotifications(){if(!('Notification'in window)){showToast('This browser does not support notifications.');return;}try{const p=await Notification.requestPermission();showToast(p==='granted'?'Calendar notifications enabled.':'Notifications were not enabled. Check browser settings.');}catch(_){showToast('Could not request notification permission.');}}
 function checkCalendarTravelReminders(){
  if(!getSession()||document.getElementById('app')?.classList.contains('lifeflow-stage-hidden'))return;const now=Date.now();let changed=false;
@@ -1737,7 +1748,10 @@ function openCalendarShareDialog(){
  if(!eventCount&&!taskCount){showToast('Add an event or schedule a task before sharing your calendar.');return;}
  host.innerHTML=`<div class="calendar-event-overlay" data-lf-overlay="close-calendar-share"><section class="calendar-event-dialog calendar-share-dialog" role="dialog" aria-modal="true" aria-labelledby="calendarShareTitle"><header><div><span class="custom-kicker">CALENDAR SHARING</span><h2 id="calendarShareTitle">Share your calendar</h2></div><button type="button" class="hbtn" data-lf-action="close-calendar-share" aria-label="Close">×</button></header><p>Send a calendar snapshot that recipients can import into their calendar app.</p><div class="calendar-share-counts"><span><strong>${eventCount}</strong> events</span><span><strong>${taskCount}</strong> scheduled tasks</span></div><label class="calendar-share-option"><input id="calendarShareIncludeTasks" type="checkbox" checked> <span><strong>Include scheduled tasks</strong><small>Shares task titles and due dates. Timed tasks retain their start and end times.</small></span></label><label class="calendar-share-option"><input id="calendarShareIncludeDetails" type="checkbox"> <span><strong>Include event details</strong><small>Shares venue addresses, notes and estimated departure alerts. Off by default for privacy.</small></span></label><div class="calendar-reminder-hint">This is a one-time .ics snapshot, not a live public link. Future edits will not update the copy you share. Review the included details before sending it.</div><footer><div><button type="button" class="secondary" data-lf-action="close-calendar-share">Cancel</button></div><div><button type="button" class="secondary" data-lf-action="download-shared-calendar">Download .ics</button><button type="button" class="secondary" data-lf-action="open-live-calendar">Set up live sharing</button><button type="button" class="primary" data-lf-action="share-calendar-file">Share file</button></div></footer></section></div>`;
 }
-function closeCalendarShareDialog(){const host=document.getElementById('calendarEventHost');if(host)host.innerHTML='';}
+function closeCalendarShareDialog(){
+  const host=document.getElementById('calendarEventHost');
+  if(host) animateHostClose(host,host.querySelector('.calendar-event-dialog'));
+}
 function selectedCalendarShareItems(){
  const includeTasks=document.getElementById('calendarShareIncludeTasks')?.checked!==false,includeDetails=document.getElementById('calendarShareIncludeDetails')?.checked===true;
  return calendarShareItems(includeTasks,includeDetails);
@@ -1786,7 +1800,12 @@ function renderTimeEditor(){
     <div class="time-error" id="editTimeError" role="alert"></div><div class="time-edit-actions"><button data-lf-action="clear-task-times">Clear interval</button><button data-lf-action="close-time-editor">Cancel</button><button class="primary" data-lf-action="save-task-times">Save</button></div>
   </div></div>`;
 }
-function closeTimeEditor(){timeEdit=null;renderTimeEditor();}
+function closeTimeEditor(){
+  timeEdit=null;
+  const host=document.getElementById('timeEditorHost');
+  if(host&&host.firstElementChild){animateHostClose(host,host.querySelector('.time-edit-card'));return;}
+  renderTimeEditor();
+}
 function clearTaskTimes(){
   if(!lifeFlowTaskController || !timeEdit)return;
   lifeFlowTaskController.update(timeEdit.id,{startTime:null,endTime:null});
@@ -1879,6 +1898,65 @@ function clockPointer(e,finish=true){
     const value=clock.active==='hour'?clock.hour:clock.minute;
     e.currentTarget.querySelector(`[aria-label="${clock.active==='hour'?'Hour':'Minute'} ${String(value).padStart(2,'0')}"]`)?.classList.add('selected');
   }
+}
+// One in-app confirmation dialog replaces the browser's native confirm box so
+// destructive steps match the rest of the workspace and can animate out.
+function animateHostClose(host,card){
+  if(!host)return;
+  const target=(card&&card.isConnected)?card:host.firstElementChild;
+  if(!target){host.innerHTML='';return;}
+  const overlay=host.firstElementChild;
+  if(overlay&&overlay!==target) overlay.classList.add('is-closing');
+  target.classList.add('is-closing');
+  setTimeout(()=>{
+    if(target.isConnected) host.innerHTML='';
+    else if(!host.firstElementChild) host.innerHTML='';
+  },170);
+}
+let lfConfirmPending=null;
+function lfConfirm(options){
+  const opts=typeof options==='string'?{message:options}:{...(options||{})};
+  const title=opts.title||'Please confirm';
+  const message=String(opts.message||'');
+  const confirmLabel=opts.confirmLabel||'Confirm';
+  const cancelLabel=opts.cancelLabel||'Cancel';
+  const danger=opts.danger!==false;
+  let host=document.getElementById('confirmHost');
+  if(!host){host=document.createElement('div');host.id='confirmHost';document.body.appendChild(host);}
+  if(lfConfirmPending){const previous=lfConfirmPending;lfConfirmPending=null;previous(false);}
+  host.innerHTML=`<div class="lf-confirm-overlay"><div class="lf-confirm" role="alertdialog" aria-modal="true" aria-labelledby="lfConfirmTitle" aria-describedby="lfConfirmMessage"><span class="custom-kicker">${danger?'CONFIRM':'PLEASE CONFIRM'}</span><h2 id="lfConfirmTitle">${esc(title)}</h2><p id="lfConfirmMessage">${esc(message)}</p><div class="lf-confirm-actions"><button type="button" class="secondary" data-lf-confirm="cancel">${esc(cancelLabel)}</button><button type="button" class="${danger?'primary danger-action':'primary'}" data-lf-confirm="ok">${esc(confirmLabel)}</button></div></div></div>`;
+  const overlay=host.firstElementChild;
+  const card=host.querySelector('.lf-confirm');
+  return new Promise(resolve=>{
+    const finish=result=>{
+      if(lfConfirmPending!==finish)return;
+      lfConfirmPending=null;
+      document.removeEventListener('keydown',onKey,true);
+      animateHostClose(host,card);
+      resolve(result);
+    };
+    lfConfirmPending=finish;
+    const onKey=event=>{
+      if(event.key==='Escape'){event.preventDefault();event.stopPropagation();finish(false);return;}
+      if(event.key!=='Tab')return;
+      const focusable=[...host.querySelectorAll('button')];
+      if(!focusable.length)return;
+      const first=focusable[0],last=focusable[focusable.length-1];
+      if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}
+      else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
+    };
+    overlay.addEventListener('click',event=>{
+      if(event.target===overlay){finish(false);return;}
+      const choice=event.target.closest('[data-lf-confirm]');
+      if(!choice)return;
+      finish(choice.dataset.lfConfirm==='ok');
+    });
+    document.addEventListener('keydown',onKey,true);
+    requestAnimationFrame(()=>{
+      const target=host.querySelector(danger?'[data-lf-confirm="cancel"]':'[data-lf-confirm="ok"]');
+      target?.focus({preventScroll:true});
+    });
+  });
 }
 function showToast(message){const host=document.getElementById('toastHost');host.innerHTML='<div class="toast"></div>';host.firstElementChild.textContent=message;clearTimeout(showToast.timer);showToast.timer=setTimeout(()=>host.innerHTML='',3200);}
 let temporaryTheme=null;
@@ -1978,15 +2056,26 @@ function newKnowledgeNote(kind){
   window.lfSelectedNote=note.id;window.lfNoteMode=kind;window.lfNoteView='edit';renderApp();
 }
 function updateKnowledgeNote(kind,id,value){lifeFlowNoteController?.updateContent(kind,id,value);if(kind==='regular')startKnowledgeVersionTimer(id);}
-function restoreKnowledgeVersion(id,versionId){if(!window.confirm('Restore this version? Your current note will first be saved as a version.'))return;if(lifeFlowNoteController?.restoreVersion(id,versionId)){window.lfNoteHistoryPreview=null;window.lfNoteHistoryOpen=true;stopKnowledgeVersionTimer();showToast('Previous note version restored');renderApp();}}
+async function restoreKnowledgeVersion(id,versionId){
+  const approved=await lfConfirm({title:'Restore version',message:'Restore this version? Your current note will first be saved as a version.',confirmLabel:'Restore version'});
+  if(!approved)return;
+  if(lifeFlowNoteController?.restoreVersion(id,versionId)){window.lfNoteHistoryPreview=null;window.lfNoteHistoryOpen=true;stopKnowledgeVersionTimer();showToast('Previous note version restored');renderApp();}
+}
 function refreshCodeEditor(){const t=document.getElementById('kn_content'),h=document.getElementById('kn_highlight');if(!t||!h)return;h.innerHTML=highlightCode(t.value);syncCodeScroll();}function syncCodeScroll(){const t=document.getElementById('kn_content'),h=document.getElementById('kn_highlight');if(t&&h){h.scrollTop=t.scrollTop;h.scrollLeft=t.scrollLeft;}}
-function deleteKnowledgeNote(kind,id){
-  if(!confirm('Delete this note?'))return;
+async function deleteKnowledgeFolder(name){
+  const approved=await lfConfirm({title:'Delete folder',message:'Delete “'+name+'”? Notes in this folder will be moved to Unfiled.',confirmLabel:'Delete folder'});
+  if(!approved)return;
+  if(lifeFlowNoteController?.deleteFolder(name))renderApp();
+}
+async function deleteKnowledgeNote(kind,id){
+  const approved=await lfConfirm({title:'Delete note',message:'Delete this note?',confirmLabel:'Delete note'});
+  if(!approved)return;
   if(lifeFlowNoteController?.deleteNote(kind,id)){window.lfSelectedNote=null;renderApp();}
 }
-function deleteAllKnowledgeNotes(kind){
+async function deleteAllKnowledgeNotes(kind){
   const count=noteStore(kind).length;if(!count)return;
-  if(!confirm('Delete all '+count+' notes? This cannot be undone.'))return;
+  const approved=await lfConfirm({title:'Delete all notes',message:'Delete all '+count+' notes? This cannot be undone.',confirmLabel:'Delete '+count+' notes'});
+  if(!approved)return;
   lifeFlowNoteController?.deleteAll(kind);window.lfSelectedNote=null;window.lfNoteView='edit';renderApp();
 }
 function downloadKnowledgeNote(kind,id){
@@ -3059,7 +3148,8 @@ function renderDangerTab(u){
   </div>`;
 }
 async function resetAllData(){
-  if(!confirm('Erase ALL LifeFlow data in this browser - every account, task, and setting, including local recovery points? There is no undo.')) return;
+  const resetApproved=await lfConfirm({title:'Erase everything',message:'Erase ALL LifeFlow data in this browser - every account, task, and setting, including local recovery points? There is no undo.',confirmLabel:'Erase everything'});
+  if(!resetApproved) return;
   // Flush once, then remove the secondary recovery copies before deleting primary data.
   doLogout();
   const recoveryStatus=window.LifeFlowRecovery?.getStatus?.()||{};
@@ -3104,7 +3194,8 @@ async function deleteAccount(){
     saveUsers(users);
     alert(deletingEmail+' scheduled for deletion. Data is recoverable until '+new Date(u.deletedAt).toDateString()+'.');
   }else{
-    if(!confirm('Permanently delete '+deletingEmail+' right now? The email becomes reusable immediately. There is no undo.')) return;
+    const deleteApproved=await lfConfirm({title:'Delete account',message:'Permanently delete '+deletingEmail+' right now? The email becomes reusable immediately. There is no undo.',confirmLabel:'Delete '+deletingEmail});
+    if(!deleteApproved) return;
     // Flush the active workspace first, then remove its vault snapshots so the
     // logout flush cannot recreate a recovery copy for the deleted account.
     doLogout();
