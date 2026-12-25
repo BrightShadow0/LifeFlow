@@ -96,3 +96,21 @@ button,.why-tab,.showcase-tab{ -webkit-tap-highlight-color:transparent }
 @media(max-width:520px){
  .hero-visual .hero-local-badge{top:8%;right:0;transform:scale(.88);transform-origin:top right}
 }
+
+/* Display face for the hero and section titles. Body copy, labels, buttons and
+   the serif italic accents are untouched. The stack falls back to Anton, then
+   the local grotesques, so a blocked font CDN costs shape, not layout. */
+.hero h1,
+.why-heading h2,
+.statement h2,
+.section-heading h2,
+.space-copy h2,
+.principle-grid h3{
+  font-family:'Big Shoulders','Big Shoulders Display',Anton,'Manrope','Arial Narrow',system-ui,sans-serif;
+  font-weight:700;
+  letter-spacing:-.012em;
+  line-height:.94;
+  font-synthesis-weight:none;
+}
+.hero h1{line-height:.9;letter-spacing:-.018em}
+.hero h1 em,.statement h2 em,.section-heading h2 em,.principle-grid h3 em,.space-copy h2 em{letter-spacing:-.02em}
