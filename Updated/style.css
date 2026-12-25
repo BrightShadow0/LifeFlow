@@ -5481,3 +5481,18 @@ body::-webkit-scrollbar-corner{
 #app .kcard-placeholder{height:0;margin:0 0 8px;border-radius:10px;border:1px dashed color-mix(in srgb,var(--accent) 55%,transparent);background:color-mix(in srgb,var(--accent) 9%,transparent);opacity:0;overflow:hidden;transition:height .18s cubic-bezier(.2,.78,.18,1),opacity .14s ease}
 #app .kcard-placeholder.is-open{height:var(--lf-placeholder-height,64px);opacity:1}
 @media(prefers-reduced-motion:reduce){#app .kcard-placeholder{transition:none}}
+
+/* Magnetic intensity slider: snaps to a stop, follows the pointer in between. */
+#app .magnetic-slider{display:block;padding:1px 0 0;cursor:pointer;touch-action:none}
+#app .magnetic-slider:focus-visible{outline:2px solid var(--accent);outline-offset:8px;border-radius:10px}
+#app .magnetic-track{position:relative;display:block;height:26px;margin:0 9px}
+#app .magnetic-track:before{content:"";position:absolute;left:0;right:0;top:50%;height:3px;margin-top:-1.5px;border-radius:3px;background:var(--border)}
+#app .magnetic-fill{position:absolute;left:0;top:50%;height:3px;margin-top:-1.5px;border-radius:3px;background:var(--accent);width:calc(var(--lf-magnetic,0) * 100%);transition:width .2s cubic-bezier(.2,.78,.18,1)}
+#app .magnetic-stop{position:absolute;top:50%;left:calc(var(--lf-stop,0) * 100%);width:7px;height:7px;margin:-3.5px 0 0 -3.5px;border-radius:50%;background:var(--border);box-shadow:0 0 0 3px var(--card);transition:background .18s ease,transform .18s ease}
+#app .magnetic-stop.is-active{background:var(--accent);transform:scale(1.3)}
+#app .magnetic-thumb{position:absolute;top:50%;left:calc(var(--lf-magnetic,0) * 100%);width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;border:2px solid var(--accent);background:var(--card);box-shadow:0 2px 10px color-mix(in srgb,var(--accent) 30%,transparent);transition:left .22s cubic-bezier(.2,.9,.2,1),box-shadow .2s ease}
+#app .magnetic-slider.is-snapping .magnetic-thumb{transition:left .22s cubic-bezier(.2,.9,.2,1),box-shadow .2s ease}
+#app .magnetic-slider.is-dragging .magnetic-thumb,#app .magnetic-slider.is-dragging .magnetic-fill{transition:none}
+#app .magnetic-slider.is-dragging .magnetic-thumb{box-shadow:0 0 0 6px color-mix(in srgb,var(--accent) 15%,transparent),0 2px 12px color-mix(in srgb,var(--accent) 40%,transparent)}
+#app .magnetic-slider .range-labels{display:flex;justify-content:space-between;margin:7px 9px 0;color:var(--muted);font-size:10px}
+@media(prefers-reduced-motion:reduce){#app .magnetic-thumb,#app .magnetic-fill,#app .magnetic-stop{transition:none}}

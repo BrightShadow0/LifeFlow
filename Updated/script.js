@@ -1905,6 +1905,7 @@ function renderApp(){
     if(activeView==='notes'){const preview=el.querySelector('#kn_preview');if(preview)renderMarkdownPreview(preview,noteStore('regular').find(n=>String(n.id)===String(lifeFlowNoteController?.selectedId()??window.lfSelectedNote))?.content||'');}
     if(window.lifeFlowLoginEntry)window.lifeFlowLoginEntry=false;
   }});
+  initMagneticSliders(el);
   initThemePull();lfAccessibilityPass();
 }
 function lfAccessibilityPass(){
@@ -2803,10 +2804,92 @@ function subCustomisation(themes,u,a){
     </div>
 <div class="card"><div class="custom-section-head"><div><h2>Ambient environment</h2><p>Let LifeFlow subtly respond to workload and time of day.</p></div><label class="ambient-toggle"><span>Ambient response</span><span class="switch"><input type="checkbox" ${a.ambientMode?'checked':''} data-lf-change="ambient-mode"><span class="slider"></span></span><strong>${a.ambientMode?'ON':'OFF'}</strong></label></div>
       <div class="ambient-preview" data-load="medium"><span class="ambient-orb"></span><div><strong>Adaptive atmosphere</strong><small>Background lighting becomes calmer with lighter workloads and more energetic as activity rises.</small></div></div>
-      <div class="intensity-control"><div class="intensity-copy"><strong>Visual intensity</strong><span>Control how noticeable the ambient effect feels.</span></div><div class="intensity-slider"><input type="range" aria-label="Visual intensity" min="0" max="2" step="1" value="${a.ambientIntensity==='low'?0:a.ambientIntensity==='high'?2:1}" data-lf-input="ambient-intensity"><div class="range-labels"><span>Subtle</span><span>Balanced</span><span>Expressive</span></div></div><b class="intensity-value">${a.ambientIntensity}</b></div>
+      <div class="intensity-control"><div class="intensity-copy"><strong>Visual intensity</strong><span>Control how noticeable the ambient effect feels.</span></div><div class="intensity-slider">${magneticSliderMarkup(a.ambientIntensity==='low'?0:a.ambientIntensity==='high'?2:1)}</div><b class="intensity-value">${a.ambientIntensity}</b></div>
     </div>
     <div class="card customisation-note"><strong>Your choices persist automatically.</strong><span>Theme and atmosphere settings stay with this account and never change your tasks, navigation or information hierarchy.</span></div>
   </div>`;
+}
+const MAGNETIC_LEVELS=['Subtle','Balanced','Expressive'];
+function magneticSliderMarkup(value){
+  const max=MAGNETIC_LEVELS.length-1;
+  const current=Math.max(0,Math.min(max,Math.round(Number(value)||0)));
+  return `<div class="magnetic-slider" data-lf-magnetic="ambient-intensity" role="slider" tabindex="0" aria-label="Visual intensity" aria-valuemin="0" aria-valuemax="${max}" aria-valuenow="${current}" aria-valuetext="${MAGNETIC_LEVELS[current]}" style="--lf-magnetic:${current/max}">
+    <div class="magnetic-track" aria-hidden="true"><i class="magnetic-fill"></i>${MAGNETIC_LEVELS.map((level,index)=>`<span class="magnetic-stop${index===current?' is-active':''}" style="--lf-stop:${index/max}" data-lf-stop="${index}"></span>`).join('')}<b class="magnetic-thumb"></b></div>
+    <div class="range-labels" aria-hidden="true">${MAGNETIC_LEVELS.map(level=>`<span>${level}</span>`).join('')}</div>
+  </div>`;
+}
+// The magnetic slider snaps to a stop when the pointer is close to it, and
+// follows the pointer freely in between, so the pull is felt while dragging.
+function initMagneticSliders(scope){
+  const roots=(scope||document).querySelectorAll('[data-lf-magnetic]');
+  roots.forEach(root=>{
+    if(root.dataset.lfMagneticBound)return;
+    root.dataset.lfMagneticBound='1';
+    const track=root.querySelector('.magnetic-track');
+    const thumb=root.querySelector('.magnetic-thumb');
+    const stops=[...root.querySelectorAll('[data-lf-stop]')];
+    const readout=root.closest('.intensity-control')?.querySelector('.intensity-value');
+    const max=Math.max(1,stops.length-1);
+    const magneticWindow=0.34;
+    let dragging=false;
+    const clamp=value=>Math.max(0,Math.min(max,value));
+    const nearest=ratio=>{
+      const raw=ratio*max;
+      let best=0,gap=Infinity;
+      for(let i=0;i<=max;i++){const distance=Math.abs(raw-i);if(distance<gap){gap=distance;best=i;}}
+      return {raw,best,gap};
+    };
+    const paint=(value,animate)=>{
+      root.style.setProperty('--lf-magnetic',String(Math.max(0,Math.min(1,value/max))));
+      root.classList.toggle('is-snapping',!!animate);
+      stops.forEach((stop,index)=>stop.classList.toggle('is-active',index===Math.round(value)&&Math.abs(value-Math.round(value))<0.001));
+    };
+    const commit=value=>{
+      const next=clamp(Math.round(value));
+      paint(next,true);
+      if(Number(root.getAttribute('aria-valuenow'))===next)return;
+      root.setAttribute('aria-valuenow',String(next));
+      root.setAttribute('aria-valuetext',MAGNETIC_LEVELS[next]);
+      if(readout) readout.textContent=MAGNETIC_LEVELS[next].toLowerCase();
+      updateAmbientIntensity(next);
+    };
+    const ratioFrom=event=>{
+      const rect=track.getBoundingClientRect();
+      if(!rect.width)return 0;
+      return Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width));
+    };
+    track.addEventListener('pointerdown',event=>{
+      if(event.pointerType==='mouse'&&event.button!==0)return;
+      dragging=true;
+      root.classList.add('is-dragging');
+      try{track.setPointerCapture(event.pointerId);}catch(_){}
+      const {raw,best,gap}=nearest(ratioFrom(event));
+      paint(gap<magneticWindow?best:raw,false);
+      event.preventDefault();
+    });
+    track.addEventListener('pointermove',event=>{
+      if(!dragging)return;
+      const {raw,best,gap}=nearest(ratioFrom(event));
+      paint(gap<magneticWindow?best:raw,false);
+    });
+    const endDrag=event=>{
+      if(!dragging)return;
+      dragging=false;
+      root.classList.remove('is-dragging');
+      const {raw,best}=nearest(ratioFrom(event));
+      commit(Math.abs(raw-best)<0.62?best:raw);
+    };
+    track.addEventListener('pointerup',endDrag);
+    track.addEventListener('pointercancel',endDrag);
+    root.addEventListener('keydown',event=>{
+      const current=Number(root.getAttribute('aria-valuenow'))||0;
+      if(event.key==='ArrowRight'||event.key==='ArrowUp'){event.preventDefault();commit(current+1);}
+      else if(event.key==='ArrowLeft'||event.key==='ArrowDown'){event.preventDefault();commit(current-1);}
+      else if(event.key==='Home'){event.preventDefault();commit(0);}
+      else if(event.key==='End'){event.preventDefault();commit(max);}
+    });
+    paint(Number(root.getAttribute('aria-valuenow'))||0,false);
+  });
 }
 function updateAmbientMode(enabled){updateUser(u=>{u.ambient=Object.assign(ambientSettings(u),{ambientMode:enabled});});}
 function updateAmbientIntensity(value){const levels=['low','medium','high'];updateUser(u=>{u.ambient=Object.assign(ambientSettings(u),{ambientIntensity:levels[+value]||'medium'});});}
