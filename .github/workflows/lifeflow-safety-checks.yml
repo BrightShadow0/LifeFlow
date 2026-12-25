@@ -79,8 +79,9 @@ jobs:
           const original = { currentUser: "person@example.com", tasks: [{ id: 7, title: "Keep me" }], customField: { preserved: true } };
           const result = migrateWorkspaceState(original, { currentUser: "person@example.com", defaults: { tasks: [], notes: [], codeNotes: [], folders: [], noteLinks: [] } });
           assert.deepEqual(result.state.tasks.map(task => ({ id: task.id, title: task.title })), original.tasks, "Existing task content must be preserved");
+          assert.deepEqual(result.state.tasks.map(task => task.order), [0], "Board order is added without dropping content");
           assert.deepEqual(result.state.customField, original.customField);
-          assert.ok(result.state.__lifeFlowSchemaVersion >= 2, "Workspace schema must reach at least version 2");
+          assert.equal(result.state.__lifeFlowSchemaVersion, 3);
           assert.deepEqual(result.state.events, []);
           assert.equal(result.migrated, true);
           console.log("Migration preserves existing content and adds schema metadata only.");
@@ -88,3 +89,6 @@ jobs:
 
       - name: Test calendar events, travel reminders and iCalendar export
         run: node --test tests/calendar-events.test.cjs
+
+      - name: Test kanban board order
+        run: node --test tests/kanban-order.test.cjs

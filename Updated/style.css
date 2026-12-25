@@ -535,9 +535,9 @@ button.primary.loading:after{content:"";position:absolute;width:14px;height:14px
 .col-todo h3 b{color:var(--muted)}
 .col-doing h3 b{color:var(--warn)}
 .col-done h3 b{color:var(--ok)}
-.col-drop-hint{display:none;text-align:center;padding:18px 8px;border:1px dashed color-mix(in srgb,var(--accent) 45%,var(--border));border-radius:9px;color:var(--accent);font-size:11px;margin-bottom:8px}
+
 .col.drag-over{background:var(--accent-soft);border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
-.col.drag-over .col-drop-hint{display:block}
+
 .kcard{position:relative;cursor:grab;transition:transform .18s ease,box-shadow .18s ease,opacity .18s ease,border-color .18s ease}
 .kcard:before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--task-priority,var(--border));border-radius:8px 0 0 8px}
 .kcard.priority-high{--task-priority:var(--danger)}
@@ -5475,3 +5475,9 @@ body::-webkit-scrollbar-corner{
 #app .sidebar-open-trigger{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;flex:none;border:1px solid var(--border);border-radius:10px;background:var(--card);color:var(--text);font-size:20px;line-height:1;cursor:pointer}
 #app .sidebar-open-trigger:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
 #app .app-top-actions{display:flex;align-items:center;gap:10px}
+
+/* Kanban reordering: the gap opens where the card will land. */
+#app .col-cards{min-height:110px}
+#app .kcard-placeholder{height:0;margin:0 0 8px;border-radius:10px;border:1px dashed color-mix(in srgb,var(--accent) 55%,transparent);background:color-mix(in srgb,var(--accent) 9%,transparent);opacity:0;overflow:hidden;transition:height .18s cubic-bezier(.2,.78,.18,1),opacity .14s ease}
+#app .kcard-placeholder.is-open{height:var(--lf-placeholder-height,64px);opacity:1}
+@media(prefers-reduced-motion:reduce){#app .kcard-placeholder{transition:none}}
