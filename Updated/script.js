@@ -254,6 +254,7 @@ function initTaskEventDelegation(){
         if(control.dataset.lfOverlay==='close-time-editor') closeTimeEditor();
         else if(control.dataset.lfOverlay==='close-clock') closeClock();
         else if(control.dataset.lfOverlay==='close-calendar-share') closeCalendarShareDialog();
+        else if(control.dataset.lfOverlay==='close-pro-sheet') closeProSheet();
       }
       return;
     }
@@ -331,6 +332,8 @@ function initTaskEventDelegation(){
     else if(action==='branches-reset') branchesResetView();
     else if(action==='branches-focus-toggle') toggleBranchesFocusMode();
     else if(action==='account-tab') setAccountTab(control.dataset.accountTab);
+    else if(action==='open-pro-sheet') openProSheet();
+    else if(action==='close-pro-sheet') closeProSheet();
     else if(action==='task-master-activate') activateCobaltSequence();
     else if(action==='save-profile') saveProfile();
     else if(action==='backup-master-archive') backupMasterArchive();
@@ -1958,6 +1961,33 @@ function lfConfirm(options){
     });
   });
 }
+const PRO_FEATURES=[
+  ['Sync across devices','Your tasks and notes follow you from laptop to phone. Today the workspace lives in this browser only.'],
+  ['AI planning assist','Paste a messy list and get it back as tasks with times.'],
+  ['Premium type sets','Extra display and body faces for the workspace.'],
+  ['Attachments on notes','Files and images attached to a note.'],
+  ['Two-way Google Calendar sync','Events that stay in step with Google Calendar. Sharing today is a one-time snapshot.']
+];
+let proSheetKeyHandler=null;
+function openProSheet(){
+  let host=document.getElementById('proSheetHost');
+  if(!host){host=document.createElement('div');host.id='proSheetHost';document.body.appendChild(host);}
+  host.innerHTML=`<div class="pro-sheet-overlay" data-lf-overlay="close-pro-sheet"><aside class="pro-sheet" role="dialog" aria-modal="true" aria-labelledby="proSheetTitle"><header><div><span class="custom-kicker">LIFEFLOW PRO</span><h2 id="proSheetTitle">What Pro will include</h2></div><button type="button" class="hbtn" data-lf-action="close-pro-sheet" aria-label="Close">×</button></header><p class="pro-sheet-lede">Nothing here is built yet, and nothing is locked today. Every feature LifeFlow has right now stays free.</p><ul class="pro-feature-list">${PRO_FEATURES.map(([name,detail])=>`<li><strong>${name}</strong><span>${detail}</span></li>`).join('')}</ul><p class="pro-sheet-foot">No price has been set and there is no way to pay yet. This is the direction, not an offer.</p></aside></div>`;
+  const sheet=host.querySelector('.pro-sheet');
+  requestAnimationFrame(()=>sheet?.classList.add('is-open'));
+  host.querySelector('[data-lf-action="close-pro-sheet"]')?.focus({preventScroll:true});
+  if(proSheetKeyHandler)document.removeEventListener('keydown',proSheetKeyHandler,true);
+  proSheetKeyHandler=event=>{if(event.key==='Escape'){event.preventDefault();closeProSheet();}};
+  document.addEventListener('keydown',proSheetKeyHandler,true);
+}
+function closeProSheet(){
+  const host=document.getElementById('proSheetHost');
+  if(!host||!host.firstElementChild)return;
+  if(proSheetKeyHandler){document.removeEventListener('keydown',proSheetKeyHandler,true);proSheetKeyHandler=null;}
+  const sheet=host.querySelector('.pro-sheet');
+  if(sheet) sheet.classList.remove('is-open');
+  animateHostClose(host,sheet);
+}
 function showToast(message){const host=document.getElementById('toastHost');host.innerHTML='<div class="toast"></div>';host.firstElementChild.textContent=message;clearTimeout(showToast.timer);showToast.timer=setTimeout(()=>host.innerHTML='',3200);}
 let temporaryTheme=null;
 let temporaryThemeTimer=null;
@@ -2857,8 +2887,8 @@ function renderProfileTab(u){
     <select id="prof_week" class="profile-select" data-lf-change="profile-week">${[['Sunday','Sunday start'],['Monday','Monday start']].map(([v,label])=>`<option value="${v}" ${u.weekStart===v?'selected':''}>${label}</option>`).join('')}</select>
   </div>
   <div class="card account-access-card">
-    <h2>LifeFlow access</h2>
-    <p>All LifeFlow features are included. Your workspace has no paid tiers or feature restrictions.</p>
+    <div class="access-head"><div><h2>LifeFlow access</h2><p>Everything LifeFlow does today is available to you. Nothing is locked and there is no plan to buy.</p></div><button type="button" class="get-pro-button rim-glow" data-lf-action="open-pro-sheet" aria-haspopup="dialog">Get Pro</button></div>
+    <p class="access-note">Pro is what comes next: sync across devices, AI planning, premium type, note attachments and Google Calendar sync. None of it is built yet, and nothing is for sale.</p>
     <div id="taskMasterHost" class="task-master-host"><button type="button" class="task-master-button" data-lf-action="task-master-activate"><span class="task-master-flame" aria-hidden="true"><i></i><b></b><em></em></span><span>TASK MASTER</span></button></div>
   </div>
   <div class="card change-password-launcher">
@@ -2880,7 +2910,7 @@ function renderCustomisationTab(u){
 }
 function subCustomisation(themes,u,a){
   return `<div class="customisation-shell">
-    <div class="card customisation-intro"><div><span class="custom-kicker">YOUR LIFEFLOW</span><h2>Customisation</h2><p>Shape the atmosphere around your planning without changing how LifeFlow works.</p></div><span class="theme-current-pill" id="currentThemeLabel">Currently using <b>${themeLabel(effectiveTheme(u))}</b></span></div>
+    <div class="card customisation-intro"><div><span class="custom-kicker">YOUR LIFEFLOW</span><h2>Customisation</h2><p>Shape the atmosphere around your planning without changing how LifeFlow works.</p></div><div class="customisation-intro-actions"><button type="button" class="get-pro-button rim-glow" data-lf-action="open-pro-sheet" aria-haspopup="dialog">Get Pro</button><span class="theme-current-pill" id="currentThemeLabel">Currently using <b>${themeLabel(effectiveTheme(u))}</b></span></div></div>
     <div class="card"><div class="custom-section-head"><div><h2>Theme</h2><p>Choose the visual environment for your LifeFlow.</p></div><button class="hbtn" data-lf-action="reset-customisation">Reset to default</button></div>
       <div class="theme-gallery">${themes.map(([id,name,desc])=>`<button type="button" class="theme-preview theme-preview-${id} ${!u.autoTheme&&u.theme===id?'active':''}" data-lf-action="set-theme" data-theme-id="${id}" aria-pressed="${!u.autoTheme&&u.theme===id}">
         <span class="theme-preview-window"><i></i><b></b><em></em><small></small></span><span class="theme-preview-copy"><strong>${name}</strong><span>${desc}</span></span><span class="theme-check">${!u.autoTheme&&u.theme===id?'✓':'○'}</span>
