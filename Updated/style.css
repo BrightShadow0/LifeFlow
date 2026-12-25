@@ -4566,7 +4566,11 @@ body::-webkit-scrollbar-corner{
 #app .notes-drawer .notes-items{min-height:0;max-height:none;overflow:visible;padding:0;margin-top:12px}
 #app .notes-flat-items{display:flex;flex-direction:column;gap:6px}
 #app .notes-empty{padding:16px;color:var(--muted);font-size:13px}
-#app .notes-editor-stage:has(.notes-drawer.is-open)>.note-editor{filter:saturate(.92)}
+#app .notes-editor-stage>.note-editor{transition:filter .5s cubic-bezier(.2,.78,.18,1)}
+#app .notes-editor-stage:has(.notes-drawer.is-open)>.note-editor{filter:blur(3px) saturate(.86)}
+#app .notes-editor-stage:has(.notes-drawer.is-open):after{content:"";position:absolute;inset:0;z-index:5;border-radius:14px;background:color-mix(in srgb,var(--bg) 26%,transparent);pointer-events:none;animation:lfScrimIn .42s ease both}
+@keyframes lfScrimIn{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){#app .notes-editor-stage>.note-editor{transition:none}#app .notes-editor-stage:has(.notes-drawer.is-open):after{animation:none}}
 @media(max-width:760px){
  #app .notes-editor-stage{padding-right:0}
  #app .notes-panel-tabs{right:0;top:18px;transform:translateX(0) translateX(100%)}
