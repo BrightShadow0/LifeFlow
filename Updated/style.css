@@ -5552,3 +5552,8 @@ body::-webkit-scrollbar-corner{
 #app .get-pro-button.rim-glow:after{content:"";position:absolute;inset:1px;padding:1px;border-radius:9px;background:conic-gradient(from var(--lf-rim-angle,0deg),transparent 0deg,color-mix(in srgb,var(--accent) 90%,#fff) 26deg,transparent 72deg);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude;animation:lfRimTravel 3.6s linear infinite;pointer-events:none}
 @keyframes lfRimTravel{from{--lf-rim-angle:0deg}to{--lf-rim-angle:360deg}}
 @media(prefers-reduced-motion:reduce){#app .get-pro-button.rim-glow:after{animation:none;opacity:.55}}
+
+/* Staggered fade-in for text inside the app on a view change. */
+.lf-text-stagger{animation:lfTextIn .46s cubic-bezier(.2,.7,.2,1) both;animation-delay:var(--lf-stagger-delay,0ms)}
+@keyframes lfTextIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.lf-text-stagger{animation:none!important}}

@@ -37,6 +37,26 @@ function renderBacklinkItem(item){
     :escapeKnowledgeHtml(context);
   return '<button type="button" class="backlink-item" data-lf-action="note-backlink" data-note-id="'+id+'" data-line-index="'+line+'"><strong>'+escapeKnowledgeHtml(item?.title||'Untitled')+'</strong><span>'+highlighted+'</span></button>';
 }
+// Text inside the app fades up in a short stagger when a view changes. It runs
+// only on a real view change, never on a partial re-render, so typing in a note
+// or ticking a task does not re-animate the text around it.
+const LF_STAGGER_SELECTOR='.card>h2,.card>p,.card>.section-heading h2,.card>.section-heading p,.section-heading>div>h2,.customisation-intro h2,.customisation-intro p,.notes-drawer-heading strong,.board-heading h2';
+function staggerText(container){
+  if(!container||typeof container.querySelectorAll!=='function')return;
+  try{if(global.matchMedia&&global.matchMedia('(prefers-reduced-motion: reduce)').matches)return;}catch(_){}
+  const nodes=[...container.querySelectorAll(LF_STAGGER_SELECTOR)].slice(0,14);
+  if(!nodes.length)return;
+  nodes.forEach((node,index)=>{
+    node.classList.add('lf-text-stagger');
+    node.style.setProperty('--lf-stagger-delay',(index*32)+'ms');
+  });
+  setTimeout(()=>{
+    nodes.forEach(node=>{
+      node.classList.remove('lf-text-stagger');
+      node.style.removeProperty('--lf-stagger-delay');
+    });
+  },1500);
+}
 function createViewOrchestrator(){
   let activeView=null,renderers={},lastError=null;
   const FALLBACK='<section class="card lf-render-error" role="alert" aria-live="assertive"><h2>Something went wrong loading this section</h2><p>Your workspace is still running. Try switching sections or refreshing the page.</p></section>';
@@ -65,6 +85,7 @@ function createViewOrchestrator(){
     }
     if(changed){
       container.classList.remove('page-enter');void container.offsetWidth;container.classList.add('page-enter');
+      staggerText(container);
       const clear=()=>container.classList.remove('page-enter');
       if(typeof requestAnimationFrame==='function')requestAnimationFrame(()=>setTimeout(clear,900));else setTimeout(clear,900);
     }
