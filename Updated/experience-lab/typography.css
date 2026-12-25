@@ -114,7 +114,7 @@ button,.why-tab,.showcase-tab{ -webkit-tap-highlight-color:transparent }
 }
 .hero h1{line-height:.9;letter-spacing:.01em}
 /* Condensed faces read tight at display sizes, so the tracking opens up rather
-   than closes. The serif italic accents keep their own tighter setting. */
+   than closes. */
 @media(max-width:850px){
   .hero h1{letter-spacing:.008em}
   .why-heading h2,.statement h2,.section-heading h2,.space-copy h2,.principle-grid h3{letter-spacing:.012em}
@@ -123,3 +123,14 @@ button,.why-tab,.showcase-tab{ -webkit-tap-highlight-color:transparent }
   .hero h1{letter-spacing:.006em}
   .why-heading h2,.statement h2,.section-heading h2,.space-copy h2,.principle-grid h3{letter-spacing:.01em}
 }
+
+/* The serif italic accents were set for the old grotesque at -.075em, which at
+   display sizes made the letters collide. They now sit at roughly neutral
+   tracking so each letter keeps its own space inside the condensed line. */
+.hero h1 em{letter-spacing:.004em}
+.why-heading h2 em,
+.statement h2 em,
+.section-heading h2 em,
+.space-copy h2 em,
+.principle-grid h3 em,
+.access-heading h2 em{letter-spacing:.006em}
