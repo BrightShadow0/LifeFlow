@@ -19,10 +19,13 @@
    tab.setAttribute('aria-selected',String(active));
    tab.tabIndex=active?0:-1;
   });
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
   panels.forEach(panel=>{
    const active=panel.id==='preview-'+name;
    panel.hidden=!active;
    panel.classList.toggle('active',active);
+   panel.classList.remove('is-entering');
+   if(active&&!reduced){void panel.offsetWidth;panel.classList.add('is-entering');}
   });
   eyebrow.textContent=current.eyebrow;
   title.textContent=current.title;
