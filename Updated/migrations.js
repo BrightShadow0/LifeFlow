@@ -2,7 +2,7 @@
  * Migrations are additive and preserve unknown fields. Never discard an
  * unrecognised property during an application upgrade.
  */
-export const CURRENT_WORKSPACE_SCHEMA_VERSION = 2;
+export const CURRENT_WORKSPACE_SCHEMA_VERSION = 3;
 
 function cloneValue(value) {
   if (value === undefined || value === null || typeof value !== 'object') return value;
@@ -47,6 +47,31 @@ export function migrateWorkspaceState(input, options = {}) {
   if (version < 2) {
     if (!Array.isArray(state.events)) state.events = [];
     version = 2;
+    state.__lifeFlowSchemaVersion = version;
+  }
+
+  // Version 3 gives every task an explicit position inside its kanban column so
+  // that a drag-and-drop order survives a reload. Order is assigned per column,
+  // in the order the tasks were already stored, so no card changes column.
+  if (version < 3) {
+    if (Array.isArray(state.tasks)) {
+      const positions = {};
+      // Respect any order a workspace already carries, then fill the gaps.
+      state.tasks.forEach(task => {
+        if (!task || typeof task !== 'object') return;
+        if (!Number.isFinite(Number(task.order))) return;
+        const column = String(task.status || 'todo');
+        positions[column] = Math.max(positions[column] ?? 0, Math.trunc(Number(task.order)) + 1);
+      });
+      state.tasks.forEach(task => {
+        if (!task || typeof task !== 'object') return;
+        if (Number.isFinite(Number(task.order))) return;
+        const column = String(task.status || 'todo');
+        positions[column] = positions[column] ?? 0;
+        task.order = positions[column]++;
+      });
+    }
+    version = 3;
     state.__lifeFlowSchemaVersion = version;
   }
 

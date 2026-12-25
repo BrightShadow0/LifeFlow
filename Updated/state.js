@@ -1,4 +1,4 @@
-import { migrateWorkspaceState } from './migrations.js';
+import { migrateWorkspaceState } from './migrations.js?v=20261225-board-order1';
 
 /**
  * LifeFlow State Manager
