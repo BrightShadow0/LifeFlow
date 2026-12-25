@@ -421,6 +421,7 @@ function initTaskEventDelegation(){
       event.dataTransfer.effectAllowed='move';
       event.dataTransfer.setData('id',card.dataset.taskId);
       card.classList.add('dragging');
+      kanbanDragCard={id:card.dataset.taskId,height:card.offsetHeight};
       return;
     }
     const control=event.target.closest('[data-lf-dragstart="task"]');
@@ -429,6 +430,8 @@ function initTaskEventDelegation(){
   document.addEventListener('dragend',event=>{
     const card=event.target.closest('[data-lf-kanban-card]');
     if(card) card.classList.remove('dragging');
+    kanbanDragCard=null;
+    kanbanClearPlaceholder();
   });
   document.addEventListener('dragover',event=>{
     const card=event.target.closest('[data-lf-kanban-card]');
@@ -700,7 +703,7 @@ function readAppearancePreferences(user) {
   return preferences;
 }
 async function initializeThemeArchitecture() {
-  const { StateManager } = await import('./state.js?v=20261109-onboarding-intent1');
+  const { StateManager } = await import('./state.js?v=20261225-board-order1');
   lifeFlowProfileManager = new StateManager({
     currentUser: null,
     defaults: email => ({ currentUser: email || null, profile: {} }),
@@ -734,7 +737,7 @@ function syncAppearanceStateFromUser(user) {
 
 async function initializeTaskArchitecture() {
   await window.LifeFlowRecovery?.initialise?.();
-  const { StateManager } = await import('./state.js?v=20261109-onboarding-intent1');
+  const { StateManager } = await import('./state.js?v=20261225-board-order1');
   lifeFlowTaskStateManager = new StateManager({
     currentUser: null,
     defaults: defaultProfileState,
@@ -1115,8 +1118,8 @@ async function restoreMasterArchiveFile(file){
   if(file.size>25*1024*1024)throw new Error('The archive exceeds the 25 MB safety limit.');
   const raw=await new Promise((resolve,reject)=>{const r=new FileReader();r.onerror=()=>reject(new Error('The selected file could not be read.'));r.onload=()=>resolve(String(r.result||''));r.readAsText(file);});
   let parsed;try{parsed=JSON.parse(raw);}catch(_){throw new Error('Invalid backup file. The file may be corrupted or from an incompatible version of LifeFlow.');}
-  const {validateMasterArchive,normalizeMasterArchive}=await import('./state.js?v=20261109-onboarding-intent1');
-  const {isEncryptedMasterArchive,decryptMasterArchive}=await import('./state.js?v=20261109-onboarding-intent1');
+  const {validateMasterArchive,normalizeMasterArchive}=await import('./state.js?v=20261225-board-order1');
+  const {isEncryptedMasterArchive,decryptMasterArchive}=await import('./state.js?v=20261225-board-order1');
   if(isEncryptedMasterArchive(parsed)){const password=window.prompt('This backup is encrypted. Enter its backup password to continue:');if(password===null)throw new Error('Restore cancelled.');try{parsed=await decryptMasterArchive(parsed,password);}catch(error){throw error;}}
   const result=validateMasterArchive(parsed);if(!result.valid)throw new Error('Invalid backup file. '+result.errors.slice(0,4).join(' '));
   const archive=normalizeMasterArchive(parsed),d=archive.data;
@@ -1246,7 +1249,7 @@ async function backupMasterArchive(){
   try{
     if(!state?.currentUser || !getSession()){showToast('Please sign in again before creating an archive.');return;}
     save(); lifeFlowTaskStateManager?.flush?.(); lifeFlowProfileManager?.flush?.();
-    const { exportMasterArchive } = await import('./state.js?v=20261109-onboarding-intent1');
+    const { exportMasterArchive } = await import('./state.js?v=20261225-board-order1');
     const user=currentUser()||{};
     const profile={name:user.name||'',bio:user.bio||'',avatar:user.avatar||null,timezone:user.timezone||'UTC',language:user.language||'en',weekStart:user.weekStart||'Sunday',workspace:user.workspace||'My Workspace',...(lifeFlowProfileManager?.getState?.().profile||{}),...readAppearancePreferences(user)};
     const options={workspaceState:lifeFlowTaskStateManager?.getState?.()||state,profile,appVersion:document.documentElement.dataset.appVersion||'1.0.0'};
@@ -1556,50 +1559,102 @@ function renderList(){
   return `<div class="card"><div class="section-heading"><div><h2>All Tasks (${list.length})</h2></div><div class="task-toolbar-actions"><button type="button" class="complete-all-button" data-lf-action="complete-all" ${list.some(t=>!t.done)?'':'disabled'}>Complete all</button><button type="button" class="clear-completed-button" data-lf-action="clear-completed" ${completedCount?'':'disabled'}>Clear completed tasks${completedCount?' ('+completedCount+')':''}</button></div></div>${list.length?list.map(taskRow).join(''):'<div class="empty">No current or upcoming tasks.</div>'}</div>${events.length?`<div class="card"><div class="section-heading"><div><h2>Upcoming events</h2><p>Calendar events are shown here, separately from tasks.</p></div><span class="section-count">${events.length}</span></div><div class="dashboard-event-list">${events.map(dashboardEventRow).join('')}</div></div>`:''}`;
 }
 
+let kanbanDragCard=null;
+function boardColumnTasks(status){
+  return state.tasks
+    .map((task,index)=>({task,index}))
+    .filter(entry=>entry.task.status===status)
+    .sort((a,b)=>{
+      const orderA=Number.isFinite(Number(a.task.order))?Number(a.task.order):Infinity;
+      const orderB=Number.isFinite(Number(b.task.order))?Number(b.task.order):Infinity;
+      if(orderA!==orderB)return orderA-orderB;
+      return a.index-b.index;
+    })
+    .map(entry=>entry.task);
+}
+function kanbanCardMarkup(task,status){
+  return '<div class="kcard priority-'+task.priority+' '+(task.done?'done':'')+'" draggable="true" data-lf-kanban-card="true" data-task-id="'+task.id+'" data-column-status="'+status+'">'+
+    '<div class="kcard-title"><span class="task-priority-dot" aria-hidden="true"></span>'+esc(task.title)+((task.recur!=='none'||task.repeatPattern)?'<span class="recurrence-badge">↻</span>':'')+'</div>'+
+    '<div class="meta"><span class="priority-label">'+task.priority+'</span>'+(task.due?'<span>'+fmtDate(task.due)+'</span>':'')+intervalHtml(task)+'</div>'+(task.subtasks.length?'<div class="k-subprogress">'+task.subtasks.filter(s=>s.done).length+'/'+task.subtasks.length+' subtasks</div>':'')+
+    '<button class="linklike" data-lf-action="edit-task-time" data-task-id="'+task.id+'">Edit time</button></div>';
+}
 function renderBoard(){
   const cols=[['todo','To Do'],['doing','Doing'],['done','Done']];
-  return '<div class="card"><div class="board-heading"><div><h2>Kanban Board</h2><p>Move work through the flow. Drop cards anywhere inside a column to update status.</p></div></div><div class="board">'+cols.map(([k,l])=>
-    '<div class="col col-'+k+'" data-lf-kanban-column="'+k+'">'+
-      '<h3><span class="col-title">'+l+'</span></h3><div class="col-drop-hint">Drop anywhere in this column</div>'+
-      state.tasks.filter(t=>t.status===k).map(t=>'<div class="kcard priority-'+t.priority+' '+(t.done?'done':'')+'" draggable="true" data-lf-kanban-card="true" data-task-id="'+t.id+'" data-column-status="'+k+'">'+
-        '<div class="kcard-title"><span class="task-priority-dot" aria-hidden="true"></span>'+esc(t.title)+((t.recur!=='none'||t.repeatPattern)?'<span class="recurrence-badge">↻</span>':'')+'</div>'+
-        '<div class="meta"><span class="priority-label">'+t.priority+'</span>'+(t.due?'<span>'+fmtDate(t.due)+'</span>':'')+intervalHtml(t)+'</div>'+(t.subtasks.length?'<div class="k-subprogress">'+t.subtasks.filter(s=>s.done).length+'/'+t.subtasks.length+' subtasks</div>':'')+
-        '<button class="linklike" data-lf-action="edit-task-time" data-task-id="'+t.id+'">Edit time</button></div>').join('')+'</div>').join('')+'</div></div>';
+  return '<div class="card"><div class="board-heading"><div><h2>Kanban Board</h2><p>Drag a card to move it. The gap shows where it will land.</p></div></div><div class="board">'+cols.map(([key,label])=>
+    '<div class="col col-'+key+'" data-lf-kanban-column="'+key+'">'+
+      '<h3><span class="col-title">'+label+'</span></h3>'+
+      '<div class="col-cards" data-lf-kanban-list="'+key+'">'+boardColumnTasks(key).map(task=>kanbanCardMarkup(task,key)).join('')+'</div>'+
+    '</div>').join('')+'</div></div>';
+}
+function kanbanPlaceholder(list,height){
+  let placeholder=list.querySelector('.kcard-placeholder');
+  if(!placeholder){
+    placeholder=document.createElement('div');
+    placeholder.className='kcard-placeholder';
+    placeholder.setAttribute('aria-hidden','true');
+    placeholder.style.setProperty('--lf-placeholder-height',Math.max(28,Math.round(height||64))+'px');
+    list.appendChild(placeholder);
+  }
+  return placeholder;
+}
+function kanbanMovePlaceholder(list,event,height){
+  if(!list)return null;
+  const placeholder=kanbanPlaceholder(list,height);
+  const cards=[...list.querySelectorAll('.kcard:not(.dragging)')];
+  const before=cards.find(card=>{
+    const rect=card.getBoundingClientRect();
+    return event.clientY < rect.top + rect.height/2;
+  });
+  if(before) list.insertBefore(placeholder,before);
+  else list.appendChild(placeholder);
+  placeholder.classList.add('is-open');
+  return placeholder;
+}
+function kanbanClearPlaceholder(scope){
+  (scope||document).querySelectorAll('.kcard-placeholder').forEach(node=>node.remove());
+  (scope||document).querySelectorAll('[data-lf-kanban-column].drag-over').forEach(node=>node.classList.remove('drag-over'));
+}
+function kanbanDropIndex(list){
+  if(!list)return 0;
+  const placeholder=list.querySelector('.kcard-placeholder');
+  const cards=[...list.children].filter(node=>node.classList.contains('kcard')&&!node.classList.contains('dragging'));
+  if(!placeholder)return cards.length;
+  return cards.filter(card=>card.compareDocumentPosition(placeholder)&Node.DOCUMENT_POSITION_FOLLOWING).length;
 }
 function kanbanDragOver(e,col){
   e.preventDefault();
+  if(!e.dataTransfer)return;
   e.dataTransfer.dropEffect='move';
   col.classList.add('drag-over');
-}
-function kanbanDragLeave(e,col){
-  const next=e.relatedTarget;
-  if(next && col.contains(next)) return;
-  col.classList.remove('drag-over');
+  kanbanMovePlaceholder(col.querySelector('[data-lf-kanban-list]'),e,kanbanDragCard?.height);
 }
 function kanbanDrop(e,col,targetStatus){
   e.preventDefault();
   e.stopPropagation();
   col.classList.remove('drag-over');
-  dropCol(e,targetStatus);
+  const list=col.querySelector('[data-lf-kanban-list]');
+  const index=kanbanDropIndex(list);
+  const id=(e.dataTransfer&&e.dataTransfer.getData('id'))||kanbanDragCard?.id||'';
+  kanbanDragCard=null;
+  kanbanClearPlaceholder();
+  if(!id||!lifeFlowTaskController)return;
+  if(lifeFlowTaskController.move(id,targetStatus,index)) renderApp();
 }
 function kanbanCardDragOver(e,card){
   e.preventDefault();
   e.stopPropagation();
-  e.dataTransfer.dropEffect='move';
-  card.closest('.col')?.classList.add('drag-over');
+  const list=card.closest('[data-lf-kanban-list]');
+  if(!list)return;
+  if(e.dataTransfer) e.dataTransfer.dropEffect='move';
+  card.closest('[data-lf-kanban-column]')?.classList.add('drag-over');
+  kanbanMovePlaceholder(list,e,kanbanDragCard?.height);
 }
 function kanbanCardDrop(e,card,targetStatus){
   e.preventDefault();
   e.stopPropagation();
-  const col=card.closest('.col');
-  col?.classList.remove('drag-over');
-  dropCol(e,targetStatus);
+  const col=card.closest('[data-lf-kanban-column]');
+  if(col) kanbanDrop(e,col,targetStatus);
 }
-function dropCol(e,col){
-  const id=+e.dataTransfer.getData('id');
-  if(lifeFlowTaskController && lifeFlowTaskController.update(id,{status:col,done:col==='done'})) renderApp();
-}
-
 function renderCalendar(){
  const first=new Date(calYear,calMonth,1),u=currentUser(),weekStartsMonday=u?.weekStart==='Monday',startDow=weekStartsMonday?(first.getDay()+6)%7:first.getDay(),daysInMonth=new Date(calYear,calMonth+1,0).getDate(),monthName=first.toLocaleDateString(undefined,{month:'long',year:'numeric'});
  const monthTasks=state.tasks.filter(t=>{if(!t.due)return false;const d=new Date(t.due);return !Number.isNaN(d.getTime())&&d.getFullYear()===calYear&&d.getMonth()===calMonth;});
