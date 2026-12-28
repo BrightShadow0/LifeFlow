@@ -1,7 +1,49 @@
-function passwordEyeIcon(hidden){
-  return hidden
-    ? '<svg class="password-eye-icon" viewBox="0 0 64 44" aria-hidden="true"><path d="M4 22C14 8 25 3 32 3s18 5 28 19c-10 14-21 19-28 19S14 36 4 22Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><circle cx="32" cy="22" r="9" fill="currentColor"/><path d="M8 39 56 5" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></svg>'
-    : '<svg class="password-eye-icon" viewBox="0 0 64 44" aria-hidden="true"><path d="M4 22C14 8 25 3 32 3s18 5 28 19c-10 14-21 19-28 19S14 36 4 22Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><circle cx="32" cy="22" r="9" fill="currentColor"/></svg>';
+// The show/hide eye is one shape that morphs: the lid flattens, the pupil
+// shrinks and the slash grows out of the pupil, so nothing is swapped or
+// cross-faded. Both states use the same path structure so the geometry can be
+// interpolated point by point.
+const PASSWORD_EYE_STATES={
+  open:{lid:'M4 22 C14 8 25 3 32 3 C39 3 46 8 60 22 C50 36 39 41 32 41 C25 41 14 36 4 22 Z',pupil:9,slash:'M32 22 L32 22'},
+  hidden:{lid:'M8 23 C16 13 24 9 32 9 C40 9 48 13 56 23 C48 32 40 36 32 36 C24 36 16 32 8 23 Z',pupil:6.2,slash:'M9 38 L55 6'}
+};
+function passwordEyeMarkup(){
+  const state=PASSWORD_EYE_STATES.open;
+  return '<svg class="password-eye-icon" viewBox="0 0 64 44" aria-hidden="true">'+
+    '<path class="password-eye-lid" d="'+state.lid+'" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/>'+
+    '<circle class="password-eye-pupil" cx="32" cy="22" r="'+state.pupil+'" fill="currentColor"/>'+
+    '<path class="password-eye-slash" d="'+state.slash+'" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>'+
+    '</svg>';
+}
+function passwordEyeIcon(){return passwordEyeMarkup();}
+function morphPathData(from,to,t){
+  const number=/-?\d*\.?\d+/g;
+  const a=String(from).match(number)||[],b=String(to).match(number)||[];
+  if(!a.length||a.length!==b.length)return t<0.5?from:to;
+  let index=0;
+  return String(from).replace(number,()=>{
+    const start=parseFloat(a[index]),end=parseFloat(b[index]);index++;
+    return String(Math.round((start+(end-start)*t)*1000)/1000);
+  });
+}
+function morphPasswordEye(svg,state){
+  const lid=svg.querySelector('.password-eye-lid'),pupil=svg.querySelector('.password-eye-pupil'),slash=svg.querySelector('.password-eye-slash');
+  if(!lid||!pupil||!slash)return false;
+  const fromLid=lid.getAttribute('d')||'',fromSlash=slash.getAttribute('d')||'',fromPupil=parseFloat(pupil.getAttribute('r'))||PASSWORD_EYE_STATES.open.pupil;
+  const apply=t=>{
+    lid.setAttribute('d',morphPathData(fromLid,state.lid,t));
+    slash.setAttribute('d',morphPathData(fromSlash,state.slash,t));
+    pupil.setAttribute('r',String(Math.round((fromPupil+(state.pupil-fromPupil)*t)*100)/100));
+  };
+  const reduce=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(reduce){apply(1);return true;}
+  const start=performance.now(),duration=260;
+  const step=now=>{
+    const t=Math.min(1,(now-start)/duration);
+    apply(1-Math.pow(1-t,3));
+    if(t<1)requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+  return true;
 }
 function togglePasswordVisibility(inputId, button){
   const input=document.getElementById(inputId);
@@ -13,7 +55,10 @@ function togglePasswordVisibility(inputId, button){
     button.setAttribute('aria-label',visible?'Hide password':'Show password');
     button.setAttribute('aria-pressed',visible?'true':'false');
     button.title=visible?'Hide password':'Show password';
-    button.innerHTML=passwordEyeIcon(!visible);
+    const svg=button.querySelector('svg.password-eye-icon');
+    // Shown password gets the slashed eye (click to hide); hidden gets the open eye.
+    const state=PASSWORD_EYE_STATES[visible?'hidden':'open'];
+    if(!svg||!morphPasswordEye(svg,state)) button.innerHTML=passwordEyeMarkup();
   }
 }
 
