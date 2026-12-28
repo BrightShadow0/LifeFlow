@@ -580,6 +580,13 @@ document.addEventListener('click',event=>{
   startLoginLockCountdown();
 }
 
+// Auto logout is deliberately off: signing him out mid-use is a behaviour change
+// he never asked for, so the monitor below is never started. Flip this to true to
+// bring it back. The three names stay declared so the boot path and enterApp can
+// read them without throwing.
+const AUTO_LOGOUT_ENABLED=false;
+const AUTO_LOGOUT_ACTIVITY_KEY='lifeflow2_auto_logout_activity';
+let autoLogoutActivityBound=false,autoLogoutMonitorTimer=null,autoLogoutLastActivity=0,autoLogoutOverlay=null;
 function autoLogoutLimitMs(){
   const value=currentUser()?.autoLogoutMinutes??30;
   if(value==='never')return Infinity;
@@ -627,6 +634,7 @@ function autoLogoutTick(){
   else hideAutoLogoutReminder();
 }
 function startAutoLogoutMonitor(){
+  if(!AUTO_LOGOUT_ENABLED)return;
   if(!autoLogoutActivityBound){
     const activityEvents=['pointerdown','pointermove','keydown','input','change','scroll','touchstart','wheel'];
     activityEvents.forEach(type=>document.addEventListener(type,recordAutoLogoutActivity,{capture:true,passive:type==='scroll'||type==='touchstart'||type==='wheel'}));
