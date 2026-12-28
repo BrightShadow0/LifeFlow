@@ -458,6 +458,15 @@ function initTaskEventDelegation(){
     const [year,month,day]=control.dataset.lfDropDay.split(',').map(Number);
     dropDay(event,year,month,day);
   });
+  document.addEventListener('pointerdown',kanbanPointerDown);
+  document.addEventListener('pointermove',kanbanPointerMove,{passive:false});
+  document.addEventListener('pointerup',kanbanPointerUp);
+  document.addEventListener('pointercancel',event=>{
+    if(kanbanPointerDrag.active||kanbanPointerDrag.pending) endKanbanPointerDrag(event.clientX||0,event.clientY||0,true);
+  });
+  document.addEventListener('keydown',event=>{
+    if(event.key==='Escape'&&kanbanPointerDrag.active){event.preventDefault();endKanbanPointerDrag(0,0,true);}
+  });
 }
 document.addEventListener('contextmenu',event=>{
   const folder=event.target.closest?.('[data-lf-folder-context]');
@@ -1658,6 +1667,170 @@ function kanbanCardDrop(e,card,targetStatus){
   e.stopPropagation();
   const col=card.closest('[data-lf-kanban-column]');
   if(col) kanbanDrop(e,col,targetStatus);
+}
+
+// Physics drag on the board. The card lifts into a ghost that follows the
+// pointer and tilts by its own drag velocity: it leans into a fast move, eases
+// back when the pointer slows, and settles flat as it lands. The drop still
+// uses the same live-gap placeholder, so the reorder itself is unchanged.
+const kanbanPointerDrag={active:false,pending:null,card:null,ghost:null,id:'',height:0,width:0,grabX:0,grabY:0,left:0,top:0,vx:0,vy:0,lastX:0,lastY:0,lastT:0,frameT:0,moved:false,raf:0,column:null,pointerId:null};
+const KANBAN_TILT={roll:9,pitch:7,rollGain:4.4,pitchGain:3.2};
+function kanbanDragTransform(roll,pitch,scale){
+  const d=kanbanPointerDrag;
+  return 'translate3d('+d.left.toFixed(1)+'px,'+d.top.toFixed(1)+'px,0) perspective(900px) rotateX('+pitch.toFixed(2)+'deg) rotateZ('+roll.toFixed(2)+'deg) scale('+scale.toFixed(3)+')';
+}
+function paintKanbanPointerDrag(){
+  const d=kanbanPointerDrag;if(!d.ghost)return;
+  const roll=Math.max(-KANBAN_TILT.roll,Math.min(KANBAN_TILT.roll,d.vx*KANBAN_TILT.rollGain));
+  const pitch=Math.max(-KANBAN_TILT.pitch,Math.min(KANBAN_TILT.pitch,-d.vy*KANBAN_TILT.pitchGain));
+  const speed=Math.min(1,Math.sqrt(d.vx*d.vx+d.vy*d.vy)/2);
+  d.ghost.style.transform=kanbanDragTransform(roll,pitch,1.015+0.02*speed);
+  d.ghost.style.boxShadow='0 '+(12+14*speed).toFixed(0)+'px '+(28+18*speed).toFixed(0)+'px rgba(0,0,0,'+(0.28+0.12*speed).toFixed(2)+')';
+}
+function kanbanDragFrame(){
+  const d=kanbanPointerDrag;
+  if(!d.active)return;
+  const now=performance.now();
+  const dt=Math.max(8,Math.min(50,now-(d.frameT||now)));
+  d.frameT=now;
+  if(!d.moved){
+    const decay=Math.pow(0.84,dt/16.7);
+    d.vx*=decay;d.vy*=decay;
+    if(Math.abs(d.vx)<0.004)d.vx=0;
+    if(Math.abs(d.vy)<0.004)d.vy=0;
+    paintKanbanPointerDrag();
+  }
+  d.moved=false;
+  d.raf=requestAnimationFrame(kanbanDragFrame);
+}
+function kanbanPointerTarget(x,y){
+  const node=document.elementFromPoint(x,y);
+  return node&&node.closest?node.closest('[data-lf-kanban-column]'):null;
+}
+function startKanbanPointerDrag(x,y){
+  const pending=kanbanPointerDrag.pending;
+  if(!pending)return;
+  const d=kanbanPointerDrag,card=pending.card;
+  const rect=card.getBoundingClientRect();
+  d.pending=null;
+  d.active=true;d.card=card;d.id=card.dataset.taskId;d.height=rect.height;d.width=rect.width;
+  d.grabX=pending.x-rect.left;d.grabY=pending.y-rect.top;
+  d.left=rect.left;d.top=rect.top;
+  d.lastX=pending.x;d.lastY=pending.y;d.lastT=performance.now();d.vx=0;d.vy=0;d.moved=false;
+  d.pointerId=pending.pointerId;d.column=card.closest('[data-lf-kanban-column]');
+  card.classList.add('dragging');
+  card.style.display='none';
+  const ghost=card.cloneNode(true);
+  ghost.classList.remove('dragging');
+  ghost.classList.add('is-pointer-dragging');
+  ghost.setAttribute('aria-hidden','true');
+  ghost.removeAttribute('data-lf-kanban-card');
+  ghost.style.cssText='position:fixed;left:0;top:0;margin:0;width:'+rect.width+'px;height:'+rect.height+'px;z-index:1200;pointer-events:none;opacity:1;transform-origin:50% 50%';
+  document.body.appendChild(ghost);
+  d.ghost=ghost;
+  kanbanDragCard={id:d.id,height:d.height};
+  document.documentElement.classList.add('lf-kanban-dragging');
+  const list=card.closest('[data-lf-kanban-list]');
+  if(list) kanbanMovePlaceholder(list,{clientY:pending.y},d.height);
+  if(d.column) d.column.classList.add('drag-over');
+  paintKanbanPointerDrag();
+  d.frameT=performance.now();
+  d.raf=requestAnimationFrame(kanbanDragFrame);
+}
+function moveKanbanPointerDrag(x,y){
+  const d=kanbanPointerDrag;
+  if(!d.active)return;
+  const now=performance.now();
+  const dt=Math.max(1,now-d.lastT);
+  const dx=x-d.lastX,dy=y-d.lastY;
+  if(dx||dy){
+    d.vx=d.vx*0.5+(dx/dt)*0.5;
+    d.vy=d.vy*0.5+(dy/dt)*0.5;
+    d.moved=true;
+  }
+  d.lastX=x;d.lastY=y;d.lastT=now;
+  d.left=x-d.grabX;d.top=y-d.grabY;
+  paintKanbanPointerDrag();
+  const column=kanbanPointerTarget(x,y);
+  if(column){
+    if(d.column&&d.column!==column){
+      d.column.classList.remove('drag-over');
+      d.column.querySelectorAll('.kcard-placeholder').forEach(node=>node.remove());
+    }
+    d.column=column;
+    column.classList.add('drag-over');
+    kanbanMovePlaceholder(column.querySelector('[data-lf-kanban-list]'),{clientY:y},d.height);
+  }
+}
+function endKanbanPointerDrag(x,y,cancelled){
+  const d=kanbanPointerDrag;
+  const pending=d.pending;
+  if(pending&&!d.active){
+    d.pending=null;
+    if(pending.card)pending.card.draggable=true;
+    document.documentElement.classList.remove('lf-kanban-dragging');
+    return;
+  }
+  if(!d.active)return;
+  d.active=false;
+  if(d.raf)cancelAnimationFrame(d.raf);
+  d.raf=0;
+  const card=d.card,ghost=d.ghost,id=d.id;
+  const column=cancelled?null:(kanbanPointerTarget(x,y)||d.column);
+  const list=column?column.querySelector('[data-lf-kanban-list]'):null;
+  const status=column?column.dataset.lfKanbanColumn:null;
+  const index=list?kanbanDropIndex(list):0;
+  const placeholder=list?list.querySelector('.kcard-placeholder'):null;
+  const rect=placeholder?placeholder.getBoundingClientRect():null;
+  const reduce=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(ghost){
+    ghost.style.transition=reduce?'':'transform .19s cubic-bezier(.2,.78,.18,1),box-shadow .19s ease';
+    ghost.style.boxShadow='';
+    if(rect){d.left=rect.left;d.top=rect.top;}
+    ghost.style.transform=kanbanDragTransform(0,0,1);
+  }
+  const settle=()=>{
+    if(ghost)ghost.remove();
+    if(card){
+      card.style.display='';
+      card.draggable=true;
+      card.classList.remove('dragging');
+    }
+    document.documentElement.classList.remove('lf-kanban-dragging');
+    kanbanDragCard=null;
+    kanbanClearPlaceholder();
+    d.card=null;d.ghost=null;d.column=null;d.pending=null;d.vx=0;d.vy=0;
+    if(!cancelled&&id&&status&&lifeFlowTaskController&&lifeFlowTaskController.move(id,status,index)) renderApp();
+  };
+  if(reduce) settle(); else setTimeout(settle,190);
+}
+function kanbanPointerDown(event){
+  const d=kanbanPointerDrag;
+  if(d.active||d.pending)return;
+  if(event.pointerType==='touch')return;
+  if(event.button!==0)return;
+  const card=event.target.closest?event.target.closest('[data-lf-kanban-card]'):null;
+  if(!card)return;
+  if(event.target.closest('button,a,input,select,textarea'))return;
+  card.draggable=false;
+  d.pending={card,x:event.clientX,y:event.clientY,pointerId:event.pointerId};
+  document.documentElement.classList.add('lf-kanban-dragging');
+}
+function kanbanPointerMove(event){
+  const d=kanbanPointerDrag;
+  if(d.pending&&!d.active){
+    if(Math.hypot(event.clientX-d.pending.x,event.clientY-d.pending.y)<5)return;
+    startKanbanPointerDrag(event.clientX,event.clientY);
+    if(event.cancelable)event.preventDefault();
+    return;
+  }
+  if(!d.active)return;
+  if(event.cancelable)event.preventDefault();
+  moveKanbanPointerDrag(event.clientX,event.clientY);
+}
+function kanbanPointerUp(event){
+  const d=kanbanPointerDrag;
+  if(d.active||d.pending) endKanbanPointerDrag(event.clientX,event.clientY,false);
 }
 function renderCalendar(){
  const first=new Date(calYear,calMonth,1),u=currentUser(),weekStartsMonday=u?.weekStart==='Monday',startDow=weekStartsMonday?(first.getDay()+6)%7:first.getDay(),daysInMonth=new Date(calYear,calMonth+1,0).getDate(),monthName=first.toLocaleDateString(undefined,{month:'long',year:'numeric'});

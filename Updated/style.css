@@ -5486,6 +5486,14 @@ body::-webkit-scrollbar-corner{
 #app .kcard-placeholder.is-open{height:var(--lf-placeholder-height,64px);opacity:1}
 @media(prefers-reduced-motion:reduce){#app .kcard-placeholder{transition:none}}
 
+/* Physics drag: the lifted card is a fixed layer that tilts with drag velocity. */
+html.lf-kanban-dragging{user-select:none;-webkit-user-select:none;cursor:grabbing}
+html.lf-kanban-dragging #app .kcard{transition:none}
+html.lf-kanban-dragging .kcard.is-pointer-dragging{transition:none}
+#app .kcard.is-pointer-dragging,.kcard.is-pointer-dragging{opacity:1;cursor:grabbing;will-change:transform;transform-origin:50% 50%;border-color:color-mix(in srgb,var(--accent) 55%,var(--border));background:color-mix(in srgb,var(--card) 92%,var(--accent))}
+.kcard.is-pointer-dragging:hover{transform:none}
+@media(prefers-reduced-motion:reduce){html.lf-kanban-dragging #app .kcard{transition:none}}
+
 /* Magnetic intensity slider: snaps to a stop, follows the pointer in between. */
 #app .magnetic-slider{display:block;padding:1px 0 0;cursor:pointer;touch-action:none}
 #app .magnetic-slider:focus-visible{outline:2px solid var(--accent);outline-offset:8px;border-radius:10px}
